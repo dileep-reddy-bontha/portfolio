@@ -475,5 +475,118 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
 
 })();
 </script>
+<style>
+/* motion layer: chip routing behind the hero, standard-cell placement in the floorplan, headline and card effects */
+#route{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.55}
+.hero h1 .w{display:inline-block;animation:word .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--w)*.14s + .2s)}
+@keyframes word{from{opacity:0;transform:translateY(.6em) rotateX(-70deg)}to{opacity:1;transform:none}}
+.hero h1 em .w{background:linear-gradient(100deg,var(--accent) 35%,#ffd3a8 50%,var(--accent) 65%) 0 0/300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:word .7s cubic-bezier(.2,.8,.2,1) both,shine 4.5s linear 1.6s infinite;animation-delay:calc(var(--w)*.14s + .2s),1.6s}
+@keyframes shine{from{background-position:100% 0}to{background-position:-50% 0}}
+.plan .cell{fill:#ff6a2b;fill-opacity:.55;opacity:0;transform:translateY(-22px);transition:opacity .35s,transform .45s cubic-bezier(.3,1.4,.5,1)}
+.plan .cell.b{fill:#8ec5ff;fill-opacity:.45}
+.plan .cell.on{opacity:1;transform:none}
+.plan{animation:float 6s ease-in-out infinite}
+@keyframes float{0%,100%{translate:0 0}50%{translate:0 -10px}}
+.card{position:relative}
+.card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(255,106,43,.14),transparent 70%)}
+.card:hover::after{opacity:1}
+.h2{position:relative}
+.h2::after{content:"";display:block;height:3px;width:0;margin-top:10px;border-radius:3px;background:var(--accent);transition:width .9s ease .25s}
+.h2.in::after{width:72px}
+.cta a.main{display:inline-block;transition:color .2s,transform .2s}
+.cta a.main:hover{transform:translateX(5px)}
+@media (prefers-reduced-motion:reduce){#route{display:none}.plan .cell{opacity:1;transform:none}}
+</style>
+<script>
+(function(){
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  var hero=document.getElementById('top'),NS='http://www.w3.org/2000/svg';
+
+  /* headline: one word at a time */
+  var h1=hero.querySelector('h1'),n=0;
+  (function split(el){
+    [].slice.call(el.childNodes).forEach(function(node){
+      if(node.nodeType===1){if(node.tagName!=='BR')split(node);return}
+      if(node.nodeType!==3)return;
+      var f=document.createDocumentFragment();
+      node.textContent.split(/(\s+)/).forEach(function(p){
+        if(!p.trim()){f.appendChild(document.createTextNode(p));return}
+        var s=document.createElement('span');s.className='w';s.textContent=p;s.style.setProperty('--w',n++);f.appendChild(s);
+      });
+      el.replaceChild(f,node);
+    });
+  })(h1);
+  h1.classList.remove('rise','r2');
+
+  /* floorplan: standard cells drop into the rows, then place again */
+  var svg=document.querySelector('#plan svg'),cells=[];
+  if(svg){
+    var g=document.createElementNS(NS,'g');svg.appendChild(g);
+    var seed=7;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
+    for(var y=251;y<345;y+=12){
+      for(var x=74;x<400;){
+        var w=10+Math.floor(rnd()*26);if(x+w>406)break;
+        var r=document.createElementNS(NS,'rect');
+        r.setAttribute('x',x);r.setAttribute('y',y);r.setAttribute('width',w);r.setAttribute('height',9);r.setAttribute('rx',1.5);
+        r.setAttribute('class','cell'+(rnd()<.35?' b':''));g.appendChild(r);cells.push(r);
+        x+=w+3+Math.floor(rnd()*14);
+      }
+    }
+    cells.sort(function(){return rnd()-.5});
+    (function place(){
+      cells.forEach(function(c,i){setTimeout(function(){c.classList.add('on')},1800+i*45)});
+      setTimeout(function(){cells.forEach(function(c){c.classList.remove('on')});place()},1800+cells.length*45+4000);
+    })();
+  }
+
+  /* routed signals running behind the hero */
+  var cv=document.createElement('canvas');cv.id='route';cv.setAttribute('aria-hidden','true');
+  hero.insertBefore(cv,hero.querySelector('.wrap'));
+  var ctx=cv.getContext('2d'),W=0,H=0,nets=[],vis=true,GRID=40;
+  function net(){
+    var x=Math.round(Math.random()*W/GRID)*GRID,y=Math.round(Math.random()*H/GRID)*GRID,pts=[[x,y]],hz=Math.random()<.5;
+    for(var i=0;i<4;i++){var d=(1+Math.floor(Math.random()*4))*GRID*(Math.random()<.5?-1:1);if(hz)x+=d;else y+=d;hz=!hz;pts.push([x,y])}
+    var len=0;for(var k=1;k<pts.length;k++)len+=Math.abs(pts[k][0]-pts[k-1][0])+Math.abs(pts[k][1]-pts[k-1][1]);
+    return{p:pts,len:len,t:-Math.random()*len,v:1.2+Math.random()*1.8,c:Math.random()<.6?'255,106,43':'142,197,255'};
+  }
+  function size(){
+    var d=Math.min(2,devicePixelRatio||1);W=hero.offsetWidth;H=hero.offsetHeight;
+    cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);
+    nets=[];for(var i=0;i<(W<700?9:22);i++)nets.push(net());
+  }
+  function at(o,s){
+    for(var i=1;i<o.p.length;i++){var a=o.p[i-1],b=o.p[i],l=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
+      if(s<=l)return[a[0]+(b[0]-a[0])*s/l,a[1]+(b[1]-a[1])*s/l];s-=l}
+    return o.p[o.p.length-1];
+  }
+  function draw(){
+    if(vis){
+      ctx.clearRect(0,0,W,H);
+      nets.forEach(function(o,i){
+        o.t+=o.v;if(o.t>o.len+120){nets[i]=net();nets[i].t=0;return}
+        var head=Math.max(0,Math.min(o.len,o.t));
+        ctx.lineWidth=1;ctx.strokeStyle='rgba('+o.c+',.16)';ctx.beginPath();
+        for(var s=0;s<head;s+=6){var q=at(o,s);s?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])}ctx.stroke();
+        for(var j=0;j<14;j++){var u=o.t-j*5;if(u<0||u>o.len)continue;var m=at(o,u);ctx.fillStyle='rgba('+o.c+','+(.9-j*.062)+')';ctx.fillRect(m[0]-1.5,m[1]-1.5,3,3)}
+      });
+    }
+    requestAnimationFrame(draw);
+  }
+  size();addEventListener('resize',size);
+  if('IntersectionObserver' in window)new IntersectionObserver(function(e){vis=e[0].isIntersecting}).observe(hero);
+  requestAnimationFrame(draw);
+
+  /* cards arrive one after another and light up under the cursor */
+  document.querySelectorAll('.grid').forEach(function(gr){
+    [].forEach.call(gr.children,function(c,i){
+      c.style.transitionDelay=(i%3)*.12+'s';
+      c.addEventListener('transitionend',function(){if(c.classList.contains('in'))c.style.transitionDelay=''});
+    });
+  });
+  document.querySelectorAll('.card').forEach(function(c){
+    c.addEventListener('pointermove',function(e){var r=c.getBoundingClientRect();c.style.setProperty('--mx',(e.clientX-r.left)+'px');c.style.setProperty('--my',(e.clientY-r.top)+'px')},{passive:true});
+  });
+})();
+</script>
 </body>
 </html>
